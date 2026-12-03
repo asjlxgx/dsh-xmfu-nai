@@ -2,6 +2,80 @@
 
 在 DeepSeek Harness（DSH）里用 `pst-xmfu-` API Key 直接调用 **XMFU 公共出图 API**。能力对齐 `dsh-rinko-nai`：原生工具 + 设置页 + 本地图片保存 + 同源内联图片链接。
 
+## 本版新增（v1.1.0）：向 dsh-rinko-nai 对齐
+
+### 1. `POST /generate` 支持参考图（原来只走文生图）
+
+旧版 `/generate` 只调 `runGenerate()`，body 里的 `image` 被完全忽略 —— 也就是说**从脚本/HTTP 根本没法图生图**，只能靠 agent 工具。现在：
+
+```bash
+# 带 image 就走参考图编辑，不带就还是文生图
+curl -X POST http://127.0.0.1:<DSH端口>/api/xmfu-nai/generate \
+  -H 'content-type: application/json' -H 'x-xmfu-client: 1' \
+  -d '{"image":"D:/ref.png","prompt":"same alley, sharp lineart","quote":true}'
+```
+
+顺带修掉一个会让图生图静默失败的坑：`readBody` 原来全局 1MB 上限，而一张 1216×832 的 PNG 转 base64 是 **2.6MB**，超限后 body 被截断 → `JSON.parse` 失败 → 解析成空对象 → 报「提示词为空」。现在 `/generate`、`/test` 单独给 24MB 预算。
+
+### 2. 提示词组装的参数和 rinko 一致
+
+新增 `composePrompt()`，与 `dsh-rinko-nai` 同序同参：
+
+```text
+scene → character_1 → character_2 → characters[] → prompt
+```
+
+两个插件的调用参数可以互换，`xmfu_nai_image` 和 `xmfu_nai_img2img` 都支持 `scene` / `character_1` / `character_2` / `characters`。
+
+### 3. 图生图不再硬编码成 GPT Image
+
+旧版 `buildEditBody()` 无论传什么模型都会强制换成 `gpt-image-2.5`。按站点能力表，NovelAI 模型里只有 `nai-diffusion-5-full-medium` 明确写了「不支持参考图」，其余都能做参考图编辑。现在按模型 ID 分流：
+
+| 图生图模型 | 提交形状 |
+|---|---|
+| `gpt-image-*` | `size` + `image`（OpenAI 风格） |
+| `nai-*` | 和文生图同一个 body（`novelai` 参数块 + 负面词 + 步数 + CFG），多带一个 `image` |
+
+设置页新增「图生图模型」一项，默认仍是 `gpt-image-2.5`（保持原行为）。
+
+### 4. 429 / 502–504 退避重试
+
+`apiRequest()` 遇到限流和网关抖动会退避重试，不再把第一发失败直接抛给用户。
+
+### 5. 配置写盘不再静默失败
+
+`saveConfig()` 原来是「写 tmp → rename」，失败只 `log` 一句就结束：内存里是新值、盘上是旧值，重启后设置自己变回去。现在 rename 失败退化为直写，两条路都失败才报错。
+
+### 6. 封号会被明确说出来
+
+`ACCOUNT_SUSPENDED` 现在会追加一句人话说明，而不是让人以为是插件坏了：
+
+```text
+HTTP 403 · ACCOUNT_SUSPENDED · 账号已被封禁，无法使用 API 调用
+→ XMFU 账号已被封禁，所有 /v1 调用都会被拒。插件本身没问题，
+  需要去 xmfu.cc 联系站方申诉解封（换 Key 也一样）。
+```
+
+### 7. 顺手修掉内联图片的硬编码端口
+
+`imageInlineMd()` 原来 fallback 写死 `127.0.0.1:43129`，而 DSH 的 webServer 端口每次启动都会变（实测见过 6965、2103）。现在拿不到真实 host 就不给假链接。
+
+### 8. 超限 body 明确拒绝，不再静默截断
+
+被截断的 body 会 `JSON.parse` 失败 → 解析成 `{}` → 报「提示词是空的」，看起来像用户没填。现在直接说清楚：
+
+```text
+请求体 26.0MB 超过 24MB 上限，已拒绝。参考图建议改用本地文件路径，别整段塞 base64。
+```
+
+### 9. `/quote` 带参考图也走图生图估算
+
+旧版 `/quote` 只按文生图报价，带 `image` 时会用错模型、报错价。现在带图就走 `runEdit({quote:true})`。
+
+### 10. 图生图支持 `count`
+
+旧版 `runEdit` 只出一张，`count` 被静默忽略。现在和文生图一样支持 1–4 张，每张独立任务、种子递增、锅巴按张数累计。
+
 ## 能力
 
 - `xmfu_nai_image`：文生图（NovelAI / GPT Image），`quote=true` 只估算锅巴不提交任务。

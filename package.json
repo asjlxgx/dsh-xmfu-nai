@@ -1,6 +1,6 @@
 {
   "name": "dsh-xmfu-nai",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "type": "module",
   "description": "XMFU 公共 API 出图插件：在 DSH 里用 pst-xmfu- Key 调用 api.xmfu.cn/v1 文生图 / 参考图编辑，带锅巴估算确认守卫、任务轮询和同源图片服务。",
   "keywords": [
