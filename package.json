@@ -49,8 +49,9 @@
     }
   },
   "scripts": {
-    "check": "node --check lib/index.js && node --check lib/client.js && node --check scripts/smoke.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "check": "node --check lib/index.js && node --check lib/client.js && node --check scripts/smoke.mjs && node --check scripts/harness.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "harness": "node scripts/harness.mjs"
   },
   "author": "dsh-xmfu-nai contributors",
   "homepage": "https://www.xmfu.cc/app#studio"

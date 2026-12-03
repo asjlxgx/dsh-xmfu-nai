@@ -223,9 +223,18 @@ dsh-xmfu-nai/
 ## 校验
 
 ```bash
-npm run check
-npm run smoke
-node scripts/e2e.mjs
+npm run check      # 三个文件语法
+npm run smoke      # 模块能加载、工具都注册上了
+npm run harness    # 假宿主跑真路由（不需要启动 DSH，不花钱）
+node scripts/e2e.mjs   # 端到端，会真花锅巴，且账号必须未被封禁
+```
+
+`npm run harness` 是这套代码的主要验证手段：它造一个最小 ctx（`inject` / `tools.register` / `webServer.register`），
+`import` 真插件、跑真 `apply()`，然后直接喂假 `req`/`res` 给插件注册的 prefix handler。默认会跳过参考图相关用例，
+给一张本地 PNG 就能跑全（返回的 `model` 是 `editModel` 而不是默认模型，就证明 `/generate` 的 image 分支通了）：
+
+```bash
+HARNESS_REF=D:/work/ref.png npm run harness
 ```
 
 ## 备注
