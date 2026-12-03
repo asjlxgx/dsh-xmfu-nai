@@ -18,10 +18,11 @@ const webServer = {
   register(def) { captured = def },
 }
 
+const tools = new Map()
 const ctx = {
   logger: { info: (m) => console.log('  [log] ' + m) },
   inject(deps, fn) { try { fn(ctx) } catch (e) { console.log('  [inject ' + deps + '] ' + e.message) } },
-  tools: { register(tool) { console.log('  [tool] ' + (tool && tool.name)) } },
+  tools: { register(tool) { if (tool && tool.name) tools.set(tool.name, tool) } },
   effect(fn) { try { fn() } catch { /* ignore */ } },
   get(name) { return name === 'connection' ? null : undefined },
   webServer,
@@ -114,6 +115,39 @@ show('POST /generate 26MB body', await call('POST', '/api/xmfu-nai/generate', { 
 show('POST /generate 真调用（应被锅巴守卫拦下）', await call('POST', '/api/xmfu-nai/generate', {
   prompt: 'a lantern in a narrow alley', width: 832, height: 1216, steps: 23,
 }), (d) => String(d.message || '').slice(0, 80), isErr)
+
+console.log('\n--- 工具（手机端没有设置页时用 xmfu_nai_config）---')
+async function toolCheck(label, fn, expect) {
+  let ok = false
+  let detail = ''
+  try {
+    const value = await fn()
+    detail = JSON.stringify(value && value.changed
+      ? { changed: value.changed, hasKey: value.config && value.config.hasApiKey, masked: value.config && value.config.apiKeyMasked }
+      : value).slice(0, 200)
+    ok = expect(value)
+  } catch (e) {
+    detail = 'THREW: ' + e.message
+  }
+  if (!ok) failed += 1
+  console.log((ok ? '  ✓ ' : '  ✘ ') + label + ' · ' + detail)
+}
+
+console.log('  已注册工具：' + [...tools.keys()].join(', '))
+
+await toolCheck('xmfu_nai_config 不传参数 = 只读', () => tools.get('xmfu_nai_config').execute({}),
+  (v) => v.ok === true && Array.isArray(v.changed) && v.changed.length === 0)
+
+await toolCheck('xmfu_nai_config 改 route=cn（幂等，不改实质配置）', () => tools.get('xmfu_nai_config').execute({ route: 'cn' }),
+  (v) => v.ok === true && Array.isArray(v.changed) && v.changed.includes('route'))
+
+// 渲染出来的文本里绝不能出现完整 Key
+const cfgTool = tools.get('xmfu_nai_config')
+const readValue = await cfgTool.execute({})
+const rendered = cfgTool.output.render({}, readValue).map((p) => p.text).join('\n')
+const leaks = /pst-xmfu-[A-Za-z0-9]{20,}/.test(rendered)
+if (leaks) failed += 1
+console.log((leaks ? '  ✘ ' : '  ✓ ') + 'render 里不回显完整 Key' + (leaks ? '（发现完整 Key！）' : ''))
 
 console.log('')
 if (failed > 0) {

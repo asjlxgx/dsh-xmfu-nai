@@ -2,6 +2,47 @@
 
 在 DeepSeek Harness（DSH）里用 `pst-xmfu-` API Key 直接调用 **XMFU 公共出图 API**。能力对齐 `dsh-rinko-nai`：原生工具 + 设置页 + 本地图片保存 + 同源内联图片链接。
 
+## 本版新增（v1.2.0）：手机端也能改 Key（`xmfu_nai_config`）
+
+### 症状：手机上的 DSH Go 根本没有填 Key 的地方
+
+设置页是**桌面 UI 的一个 slots 插槽**：
+
+```js
+ctx.slots.inject('settings.section', () => ...)
+```
+
+DSH Go / web profile 不渲染这个插槽，所以整个「XMFU NAI」设置面板在手机上不存在 —— 不是 Key 没填，也不是插件没加载
+（`GET /api/xmfu-nai/state` 能返回 `401 unauthorized`，说明路由就挂在那儿，只是被宿主鉴权挡了）。
+
+### 解决：新增 `xmfu_nai_config` 工具，完全不依赖界面
+
+在手机上直接跟助手说一句就行：
+
+```text
+把 xmfu 的 key 设成 pst-xmfu-xxxxxxxx
+```
+
+它会调 `xmfu_nai_config({ apiKey: 'pst-xmfu-…' })`，写进 `<DSH_HOME>/xmfu-nai/config.json`，立刻生效。
+
+支持改的字段：`apiKey` / `clearKey` / `apiKeyEnv` / `route` / `baseUrl` / `provider` / `model` / `editModel` /
+`width` / `height` / `steps` / `scale` / `negativePrompt` / `promptSuffix` / `quoteGuard` / `member`。
+
+不传任何参数 = 只读当前配置，**Key 只回掩码**（`pst-xmfu-6…baf0`），永不回显完整值。
+
+### 三条不需要界面的填 Key 路径（优先级从高到低）
+
+插件读凭据的顺序是：
+
+1. **环境变量** `XMFU_API_KEY`（变量名可改）
+2. **`<DSH_HOME>/.credentials.yaml`** 的 `refs:` 段：
+   ```yaml
+   refs:
+     XMFU_API_KEY: pst-xmfu-xxxxxxxxxxxxxxxx
+   ```
+   这个文件本来就是给「没有界面」的场景准备的，和 `SILLYDREAM_API_KEY` 等已有条目同一套写法。
+3. **`<DSH_HOME>/xmfu-nai/config.json`** 的 `apiKey` 字段（设置页和 `xmfu_nai_config` 写的就是这里）
+
 ## 本版新增（v1.1.0）：向 dsh-rinko-nai 对齐
 
 ### 1. `POST /generate` 支持参考图（原来只走文生图）
